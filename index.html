@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SecureVault - React Dashboard</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        .vault-container { background: white; padding: 40px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 420px; text-align: center; border-top: 5px solid #6b5b95; }
+        h2 { color: #4a4a4a; margin-bottom: 25px; font-weight: 600; }
+        input[type="file"] { margin: 15px 0; width: 100%; padding: 10px; border: 2px dashed #6b5b95; border-radius: 8px; background: #fafafa; cursor: pointer; box-sizing: border-box; }
+        input[type="password"] { width: 100%; padding: 12px; margin-bottom: 20px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 14px; }
+        .btn-panel { display: flex; gap: 15px; }
+        button { flex: 1; padding: 14px; border: none; border-radius: 8px; font-weight: bold; font-size: 14px; cursor: pointer; color: white; transition: all 0.2s ease; }
+        .btn-encrypt { background-color: #2b9348; }
+        .btn-decrypt { background-color: #0077b6; }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+        .status-msg { margin-top: 20px; font-weight: 600; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        function SecureVaultApp() {
+            const [file, setFile] = React.useState(null);
+            const [password, setPassword] = React.useState('');
+            const [status, setStatus] = React.useState({ text: '', isError: false });
+
+            const handleFileChange = (e) => setFile(e.target.files[0]);
+            const handlePasswordChange = (e) => setPassword(e.target.value);
+
+            const handleApiCall = async (action) => {
+                setStatus({ text: '', isError: false });
+
+                if (!file || !password) {
+                    setStatus({ text: "❌ Please select a file and type a password key!", isError: true });
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append("file", file);
+                formData.append("password", password);
+
+                try {
+                    const response = await fetch(`http://localhost:8080/api/files/${action}`, {
+                        method: "POST",
+                        body: formData
+                    });
+
+                    if (response.status === 403) {
+                        setStatus({ text: "❌ ACCESS DENIED: Incorrect Password Key!", isError: true });
+                        return;
+                    }
+
+                    if (!response.ok) {
+                        setStatus({ text: "❌ System Backend Error!", isError: true });
+                        return;
+                    }
+
+                    // Handle dynamic file streaming and auto-download
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    
+                    const prefix = action === 'encrypt' ? 'encrypted_' : 'restored_';
+                    link.download = prefix + file.name.replace('encrypted_', '');
+                    
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+
+                    setStatus({ text: `⚡ File successfully ${action}ed!`, isError: false });
+                } catch (err) {
+                    setStatus({ text: "❌ Failed to connect to Spring Boot backend!", isError: true });
+                }
+            };
+
+            return (
+                <div className="vault-container">
+                    <h2>⚛️ SecureVault React Panel</h2>
+                    <input type="file" onChange={handleFileChange} />
+                    <input 
+                        type="password" 
+                        placeholder="Enter Secret Key Password" 
+                        value={password} 
+                        onChange={handlePasswordChange} 
+                    />
+                    <div className="btn-panel">
+                        <button className="btn-encrypt" onClick={() => handleApiCall('encrypt')}>Encrypt</button>
+                        <button className="btn-decrypt" onClick={() => handleApiCall('decrypt')}>Decrypt</button>
+                    </div>
+                    {status.text && (
+                        <div className="status-msg" style={{ color: status.isError ? '#d90429' : '#2b9348' }}>
+                            {status.text}
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        // Cleaned up rendering entrypoint
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<SecureVaultApp />);
+    </script>
+</body>
+</html>
